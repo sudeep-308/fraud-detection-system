@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ml.dataset import CATEGORICAL_COLS, NUMERICAL_COLS, RAW_CATEGORIES, engineer_features
-from ml.train import compute_metrics
+from ml.train import compute_metrics, run_training
 
 BASE_DIR = Path(__file__).resolve().parent
 ARTIFACTS_DIR = BASE_DIR / "artifacts"
@@ -30,6 +30,17 @@ app = FastAPI(
     description="BAI503 Machine Learning Case Study - BMSIT&M",
     version="1.0.0",
 )
+
+# Auto-train if model artifacts are missing (e.g. fresh clone)
+required_artifacts = [
+    ARTIFACTS_DIR / "preprocessor.pkl",
+    ARTIFACTS_DIR / "tabtransformer.pkl",
+    ARTIFACTS_DIR / "baselines.pkl",
+    ARTIFACTS_DIR / "test_transactions.csv",
+    ARTIFACTS_DIR / "metrics_report.json",
+]
+if not all(p.exists() for p in required_artifacts):
+    run_training()
 
 # Load trained artifacts at startup
 preprocessor = joblib.load(ARTIFACTS_DIR / "preprocessor.pkl")
