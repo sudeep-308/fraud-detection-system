@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TabTransformer Fraud Detection Dashboard | BAI503</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              950: '#070b14',
+              900: '#0d1424',
+              800: '#162036',
+              700: '#24324d',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background-color: #070b14; color: #e2e8f0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .glass { background: rgba(13, 20, 36, 0.85); border: 1px solid rgba(51, 65, 85, 0.55); backdrop-filter: blur(12px); }
+    .tab-btn.active { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #ffffff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
+    .heatmap-cell { transition: transform 0.15s ease; }
+    .heatmap-cell:hover { transform: scale(1.04); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-30 glass border-b border-slate-800 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-bold text-white shadow-lg">
+          TT
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white">
+            Fraud Detection Using TabTransformer
+          </h1>
+          <p class="text-xs text-slate-400">
+            BAI503 Machine Learning Dashboard &bull; Dept. of AI &amp; ML, BMSIT&amp;M (2026–2027)
+          </p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex flex-wrap gap-1.5" id="nav-tabs">
+        <button data-tab="overview" class="tab-btn active px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+          Overview &amp; KPIs
+        </button>
+        <button data-tab="screening" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+          Real-Time Screening
+        </button>
+        <button data-tab="alerts" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+          Alert Queue
+        </button>
+        <button data-tab="evaluation" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+          Model Evaluation
+        </button>
+        <button data-tab="architecture" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+          Architecture &amp; Report
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-6 space-y-6">
+
+    <!-- ==================== TAB 1: OVERVIEW & KPIs ==================== -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <!-- KPI Row -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4" id="kpi-cards">
+        <div class="glass rounded-xl p-4">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">Total Transactions</p>
+          <p class="text-2xl font-bold text-white mt-1" id="kpi-total">--</p>
+          <p class="text-xs text-slate-400 mt-1">70 / 15 / 15 Stratified Split</p>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">Fraud Rate</p>
+          <p class="text-2xl font-bold text-rose-400 mt-1" id="kpi-fraud-rate">--</p>
+          <p class="text-xs text-slate-400 mt-1" id="kpi-fraud-count">-- fraud cases</p>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">TabTransformer ROC-AUC</p>
+          <p class="text-2xl font-bold text-emerald-400 mt-1" id="kpi-roc">--</p>
+          <p class="text-xs text-emerald-500/80 mt-1">Best ranking across models</p>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">TabTransformer PR-AUC</p>
+          <p class="text-2xl font-bold text-blue-400 mt-1" id="kpi-pr">--</p>
+          <p class="text-xs text-slate-400 mt-1">Imbalance-aware metric</p>
+        </div>
+        <div class="glass rounded-xl p-4">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">Optimal F1-Score</p>
+          <p class="text-2xl font-bold text-indigo-400 mt-1" id="kpi-f1">--</p>
+          <p class="text-xs text-slate-400 mt-1" id="kpi-thresh">Threshold: --</p>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Class Distribution (Imbalance)</h3>
+          <p class="text-xs text-slate-400 mb-4">Genuine vs. Fraudulent banking transactions</p>
+          <div class="h-60"><canvas id="chart-class-dist"></canvas></div>
+        </div>
+        <div class="glass rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Fraud Rate by Transaction Channel (%)</h3>
+          <p class="text-xs text-slate-400 mb-4">Online &amp; ATM channels carry higher risk</p>
+          <div class="h-60"><canvas id="chart-channel-fraud"></canvas></div>
+        </div>
+        <div class="glass rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Fraud Rate by Merchant Category (%)</h3>
+          <p class="text-xs text-slate-400 mb-4">Top categories ranked by fraud incidence</p>
+          <div class="h-60"><canvas id="chart-merchant-fraud"></canvas></div>
+        </div>
+      </div>
+
+      <!-- 8-Step Methodology Strip -->
+      <div class="glass rounded-xl p-5">
+        <h3 class="text-sm font-semibold text-white mb-3">Proposed 8-Step Methodology Pipeline (Report Fig. 1)</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-center">
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-blue-400">STEP 1</span>
+            <p class="text-xs font-medium text-white mt-0.5">Data Collection</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-blue-400">STEP 2</span>
+            <p class="text-xs font-medium text-white mt-0.5">Data Inspection</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-blue-400">STEP 3</span>
+            <p class="text-xs font-medium text-white mt-0.5">Preprocessing</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-blue-400">STEP 4</span>
+            <p class="text-xs font-medium text-white mt-0.5">Class Weights</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-indigo-400">STEP 5</span>
+            <p class="text-xs font-medium text-white mt-0.5">TabTransformer</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-indigo-400">STEP 6</span>
+            <p class="text-xs font-medium text-white mt-0.5">Adam Training</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-emerald-400">STEP 7</span>
+            <p class="text-xs font-medium text-white mt-0.5">Live Scoring</p>
+          </div>
+          <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2.5">
+            <span class="text-[10px] font-bold text-emerald-400">STEP 8</span>
+            <p class="text-xs font-medium text-white mt-0.5">Evaluation</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: REAL-TIME SCREENING ==================== -->
+    <section id="tab-screening" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Input Form -->
+        <div class="lg:col-span-5 glass rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-white">Simulate Bank Transaction</h2>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">Live Inference</span>
+          </div>
+
+          <!-- Quick Presets -->
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="applyPreset('normal')" class="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
+              Normal Grocery UPI
+            </button>
+            <button type="button" onclick="applyPreset('crypto')" class="text-xs px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25">
+              High-Risk Crypto
+            </button>
+            <button type="button" onclick="applyPreset('atm')" class="text-xs px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25">
+              Midnight ATM Drain
+            </button>
+          </div>
+
+          <form id="predict-form" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Merchant Category</label>
+                <select id="in-merchant" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Channel</label>
+                <select id="in-channel" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Device Type</label>
+                <select id="in-device" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Country</label>
+                <select id="in-country" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Amount (&#8377;)</label>
+                <input id="in-amount" type="number" step="0.01" min="1" value="65000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Balance Before (&#8377;)</label>
+                <input id="in-balance" type="number" step="0.01" min="0" value="70000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Account Age (days)</label>
+                <input id="in-age" type="number" min="1" value="25" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Hour of Day (0–23)</label>
+                <input id="in-hour" type="number" min="0" max="23" value="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs text-slate-400 mb-1">
+                <span>Decision Threshold</span>
+                <span id="screen-thresh-val" class="text-white font-semibold">0.50</span>
+              </div>
+              <input id="in-threshold" type="range" min="0.10" max="0.90" step="0.05" value="0.50" class="w-full accent-blue-500" />
+            </div>
+
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg transition">
+              Score Transaction with TabTransformer
+            </button>
+          </form>
+        </div>
+
+        <!-- Prediction Output -->
+        <div class="lg:col-span-7 space-y-6">
+          <div class="glass rounded-xl p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-wider">TabTransformer Fraud Probability</p>
+                <div class="flex items-baseline gap-3 mt-1">
+                  <span id="pred-prob" class="text-4xl font-extrabold text-white">--%</span>
+                  <span id="pred-decision" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300">AWAITING INPUT</span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1.5" id="pred-balance-after">Balance after transaction: --</p>
+              </div>
+              <div class="w-full sm:w-52">
+                <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                  <div id="pred-bar" class="h-full bg-blue-500 transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+                  <span>0% Genuine</span>
+                  <span>100% Fraud</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-slate-800">
+              <p class="text-xs font-semibold text-slate-300 mb-2">Key Risk Indicators Detected</p>
+              <ul id="pred-factors" class="space-y-1 text-xs text-slate-400">
+                <li>Submit a transaction to inspect contextual risk factors.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Contextual Self-Attention Heatmap -->
+            <div class="glass rounded-xl p-5">
+              <h3 class="text-sm font-semibold text-white mb-1">Self-Attention Heatmap (Last Block)</h3>
+              <p class="text-xs text-slate-400 mb-3">How each categorical column attends to others in this row</p>
+              <div id="attention-heatmap" class="text-xs text-slate-400">Score a transaction to view attention weights.</div>
+            </div>
+
+            <!-- Baseline Model Agreement -->
+            <div class="glass rounded-xl p-5">
+              <h3 class="text-sm font-semibold text-white mb-1">Baseline Model Comparison</h3>
+              <p class="text-xs text-slate-400 mb-3">Probability estimates on the same transaction</p>
+              <div id="baseline-probs" class="space-y-2.5 text-xs text-slate-400">Score a transaction to compare models.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ALERT PRIORITISATION QUEUE ==================== -->
+    <section id="tab-alerts" class="tab-panel hidden space-y-6">
+      <div class="glass rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Alert Prioritisation Queue (Test Set)</h2>
+          <p class="text-xs text-slate-400">Transactions ranked by TabTransformer fraud probability so investigators review the riskiest cases first</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-slate-400">Channel:</label>
+            <select id="alert-channel" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              <option value="ALL">All Channels</option>
+              <option value="Online">Online</option>
+              <option value="UPI">UPI</option>
+              <option value="ATM">ATM</option>
+              <option value="POS">POS</option>
+              <option value="Bank_Transfer">Bank_Transfer</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-slate-400">Min Prob:</label>
+            <input id="alert-thresh" type="range" min="0.10" max="0.90" step="0.05" value="0.45" class="w-28 accent-blue-500" />
+            <span id="alert-thresh-val" class="text-xs font-semibold text-white w-10">0.45</span>
+          </div>
+          <span id="alert-count-badge" class="text-xs px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+            0 Flagged
+          </span>
+        </div>
+      </div>
+
+      <div class="glass rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/90 text-slate-400 uppercase text-[11px] border-b border-slate-800">
+              <tr>
+                <th class="px-4 py-3">Txn ID</th>
+                <th class="px-4 py-3">Merchant</th>
+                <th class="px-4 py-3">Channel / Device</th>
+                <th class="px-4 py-3">Country</th>
+                <th class="px-4 py-3">Amount (&#8377;)</th>
+                <th class="px-4 py-3">Fraud Prob</th>
+                <th class="px-4 py-3">True Label</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3 text-right">Investigator Action</th>
+              </tr>
+            </thead>
+            <tbody id="alerts-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: MODEL EVALUATION ==================== -->
+    <section id="tab-evaluation" class="tab-panel hidden space-y-6">
+      <!-- Interactive Threshold Tuner + Confusion Matrix -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 glass rounded-xl p-5 space-y-4">
+          <h3 class="text-sm font-semibold text-white">Live Threshold Tuner (TabTransformer)</h3>
+          <p class="text-xs text-slate-400">Adjust the decision threshold to observe the precision–recall tradeoff and confusion matrix on the test set.</p>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Decision Threshold</span>
+              <span id="eval-thresh-val" class="font-bold text-blue-400">0.50</span>
+            </div>
+            <input id="eval-thresh" type="range" min="0.10" max="0.90" step="0.02" value="0.50" class="w-full accent-blue-500" />
+          </div>
+          <div class="grid grid-cols-3 gap-3 text-center pt-1">
+            <div class="bg-slate-900/80 rounded-lg p-3 border border-slate-800">
+              <p class="text-[11px] text-slate-400">Precision</p>
+              <p id="live-prec" class="text-lg font-bold text-white mt-0.5">--</p>
+            </div>
+            <div class="bg-slate-900/80 rounded-lg p-3 border border-slate-800">
+              <p class="text-[11px] text-slate-400">Recall</p>
+              <p id="live-rec" class="text-lg font-bold text-white mt-0.5">--</p>
+            </div>
+            <div class="bg-slate-900/80 rounded-lg p-3 border border-slate-800">
+              <p class="text-[11px] text-slate-400">F1-Score</p>
+              <p id="live-f1" class="text-lg font-bold text-indigo-400 mt-0.5">--</p>
+            </div>
+          </div>
+
+          <!-- Confusion Matrix -->
+          <div class="pt-2">
+            <p class="text-xs font-semibold text-slate-300 mb-2">Confusion Matrix (Test Set)</p>
+            <div class="grid grid-cols-2 gap-2 text-center">
+              <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3">
+                <p class="text-[10px] text-emerald-300 uppercase">True Negative (TN)</p>
+                <p id="cm-tn" class="text-xl font-bold text-emerald-400 mt-0.5">--</p>
+              </div>
+              <div class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3">
+                <p class="text-[10px] text-amber-300 uppercase">False Positive (FP)</p>
+                <p id="cm-fp" class="text-xl font-bold text-amber-400 mt-0.5">--</p>
+              </div>
+              <div class="bg-rose-500/10 border border-rose-500/30 rounded-lg p-3">
+                <p class="text-[10px] text-rose-300 uppercase">False Negative (FN)</p>
+                <p id="cm-fn" class="text-xl font-bold text-rose-400 mt-0.5">--</p>
+              </div>
+              <div class="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
+                <p class="text-[10px] text-blue-300 uppercase">True Positive (TP)</p>
+                <p id="cm-tp" class="text-xl font-bold text-blue-400 mt-0.5">--</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Model Comparison Table & Bar Chart -->
+        <div class="lg:col-span-7 glass rounded-xl p-5 space-y-4">
+          <h3 class="text-sm font-semibold text-white">TabTransformer vs. Baseline Models (Test Set)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 pr-3">Model</th>
+                  <th class="py-2 px-3">PR-AUC</th>
+                  <th class="py-2 px-3">ROC-AUC</th>
+                  <th class="py-2 px-3">F1-Score</th>
+                  <th class="py-2 px-3">Precision</th>
+                  <th class="py-2 pl-3">Recall</th>
+                </tr>
+              </thead>
+              <tbody id="model-comp-tbody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+          <div class="h-56"><canvas id="chart-model-comp"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Curves Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">Precision–Recall Curve</h3>
+          <p class="text-xs text-slate-400 mb-3">More informative than ROC for rare fraud</p>
+          <div class="h-60"><canvas id="chart-pr-curve"></canvas></div>
+        </div>
+        <div class="glass rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">ROC Curve</h3>
+          <p class="text-xs text-slate-400 mb-3">True Positive Rate vs. False Positive Rate</p>
+          <div class="h-60"><canvas id="chart-roc-curve"></canvas></div>
+        </div>
+        <div class="glass rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">TabTransformer Training History</h3>
+          <p class="text-xs text-slate-400 mb-3">Weighted BCE Loss &amp; Validation PR-AUC</p>
+          <div class="h-60"><canvas id="chart-history"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: ARCHITECTURE & REPORT ==================== -->
+    <section id="tab-architecture" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass rounded-xl p-5 space-y-4">
+          <h3 class="text-base font-semibold text-white">TabTransformer Architecture (Report Fig. 2)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div class="bg-slate-900/80 border border-blue-500/30 rounded-xl p-4 space-y-2">
+              <p class="font-bold text-blue-400">Categorical Path (4 Columns)</p>
+              <p class="text-slate-300">merchant_category, transaction_channel, device_type, country</p>
+              <div class="text-slate-400 space-y-1 pt-1 border-t border-slate-800">
+                <p>&bull; Column Embedding Layer: <span class="text-white font-semibold" id="arch-dembed">d = 16</span></p>
+                <p>&bull; Transformer Blocks: <span class="text-white font-semibold" id="arch-blocks">N = 3</span></p>
+                <p>&bull; Multi-Head Self-Attention: <span class="text-white font-semibold" id="arch-heads">4 Heads</span></p>
+                <p>&bull; Residual + LayerNorm + FFN</p>
+              </div>
+            </div>
+            <div class="bg-slate-900/80 border border-amber-500/30 rounded-xl p-4 space-y-2">
+              <p class="font-bold text-amber-400">Continuous Path (8 Features)</p>
+              <p class="text-slate-300">log_amount, balance_before, balance_after, balance_ratio, account_age_days, hour_sin, hour_cos, day_of_week</p>
+              <div class="text-slate-400 space-y-1 pt-1 border-t border-slate-800">
+                <p>&bull; Bypasses Transformer encoder</p>
+                <p>&bull; StandardScaler + LayerNorm</p>
+              </div>
+            </div>
+          </div>
+          <div class="bg-gradient-to-r from-indigo-950/80 to-slate-900 border border-indigo-500/30 rounded-xl p-4 text-xs space-y-1">
+            <p class="font-bold text-indigo-300">Concatenation &rarr; MLP Classifier &rarr; Sigmoid Output</p>
+            <p class="text-slate-300">Contextual embeddings (4 &times; 16 = 64 dims) + Normalized continuous features (8 dims) = 72-dim vector &rarr; ReLU MLP <span id="arch-mlp" class="text-white font-semibold">(64, 32)</span> &rarr; Sigmoid fraud probability &isin; [0, 1].</p>
+            <p class="text-slate-400 pt-1">Loss: Weighted Binary Cross-Entropy &bull; Optimizer: Adam &bull; Early Stopping: Validation PR-AUC</p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 glass rounded-xl p-5 space-y-4">
+          <h3 class="text-base font-semibold text-white">Case Study Report Details</h3>
+          <div class="text-xs space-y-2 text-slate-300">
+            <p><span class="text-slate-400">Institution:</span> BMS Institute of Technology and Management (VTU)</p>
+            <p><span class="text-slate-400">Department:</span> Artificial Intelligence and Machine Learning</p>
+            <p><span class="text-slate-400">Course:</span> Machine Learning &ndash; BAI503 (Section AIML-3)</p>
+            <p><span class="text-slate-400">Submitted to:</span> Prof Chethana G</p>
+          </div>
+          <div class="border-t border-slate-800 pt-3">
+            <p class="text-xs font-semibold text-slate-300 mb-2">Team Members</p>
+            <ul class="text-xs text-slate-400 space-y-1">
+              <li>1. <span class="text-white">Pranay P</span> (1TD24AI130)</li>
+              <li>2. <span class="text-white">Sudeep G</span> (1BY24AI168)</li>
+              <li>3. <span class="text-white">Mohamed Saqlain</span> (1BY25AI417)</li>
+              <li>4. <span class="text-white">Hemantha R C</span> (1BY25AI413)</li>
+            </ul>
+          </div>
+          <div class="border-t border-slate-800 pt-3 text-xs text-slate-400 space-y-1">
+            <p class="font-semibold text-slate-300">Key Limitations Noted in Report</p>
+            <p>&bull; Predicted probability is an estimate, not proof of fraud.</p>
+            <p>&bull; Extreme class imbalance requires careful threshold tuning.</p>
+            <p>&bull; Concept drift requires periodic retraining on confirmed labels.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let reportData = null;
+    const charts = {};
+
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+      });
+    });
+
+    async function initDashboard() {
+      const res = await fetch('/api/report');
+      reportData = await res.json();
+      populateOverview(reportData);
+      populateFormOptions(reportData.categories);
+      populateEvaluation(reportData);
+      populateArchitecture(reportData);
+      await loadAlerts();
+      await updateLiveThreshold(0.50);
+    }
+
+    function populateOverview(data) {
+      const ds = data.dataset_summary;
+      const tt = data.model_comparison['TabTransformer'];
+      document.getElementById('kpi-total').textContent = ds.total_transactions.toLocaleString();
+      document.getElementById('kpi-fraud-rate').textContent = `${ds.fraud_rate_pct}%`;
+      document.getElementById('kpi-fraud-count').textContent = `${ds.fraud_count} fraud / ${ds.genuine_count.toLocaleString()} genuine`;
+      document.getElementById('kpi-roc').textContent = tt.roc_auc.toFixed(4);
+      document.getElementById('kpi-pr').textContent = tt.pr_auc.toFixed(4);
+      document.getElementById('kpi-f1').textContent = tt.f1_score.toFixed(4);
+      document.getElementById('kpi-thresh').textContent = `Optimal Threshold: ${tt.threshold}`;
+
+      // Class distribution chart
+      new Chart(document.getElementById('chart-class-dist'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Genuine', 'Fraudulent'],
+          datasets: [{
+            data: [ds.genuine_count, ds.fraud_count],
+            backgroundColor: ['#10b981', '#f43f5e'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } }
+        }
+      });
+
+      // Channel fraud rate
+      const ch = data.channel_breakdown;
+      new Chart(document.getElementById('chart-channel-fraud'), {
+        type: 'bar',
+        data: {
+          labels: ch.map(r => r.transaction_channel),
+          datasets: [{
+            label: 'Fraud Rate (%)',
+            data: ch.map(r => r.fraud_rate),
+            backgroundColor: '#3b82f6',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      // Merchant fraud rate
+      const mc = data.merchant_breakdown.slice(0, 8);
+      new Chart(document.getElementById('chart-merchant-fraud'), {
+        type: 'bar',
+        data: {
+          labels: mc.map(r => r.merchant_category),
+          datasets: [{
+            label: 'Fraud Rate (%)',
+            data: mc.map(r => r.fraud_rate),
+            backgroundColor: '#8b5cf6',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function populateFormOptions(cats) {
+      const map = {
+        'in-merchant': cats.merchant_category,
+        'in-channel': cats.transaction_channel,
+        'in-device': cats.device_type,
+        'in-country': cats.country
+      };
+      for (const [id, opts] of Object.entries(map)) {
+        const sel = document.getElementById(id);
+        sel.innerHTML = opts.map(v => `<option value="${v}">${v}</option>`).join('');
+      }
+      applyPreset('crypto');
+    }
+
+    function applyPreset(type) {
+      if (type === 'normal') {
+        document.getElementById('in-merchant').value = 'Grocery';
+        document.getElementById('in-channel').value = 'UPI';
+        document.getElementById('in-device').value = 'Mobile_App';
+        document.getElementById('in-country').value = 'IN';
+        document.getElementById('in-amount').value = 850;
+        document.getElementById('in-balance').value = 42000;
+        document.getElementById('in-age').value = 920;
+        document.getElementById('in-hour').value = 14;
+      } else if (type === 'crypto') {
+        document.getElementById('in-merchant').value = 'Crypto_Exchange';
+        document.getElementById('in-channel').value = 'Online';
+        document.getElementById('in-device').value = 'Unknown_Device';
+        document.getElementById('in-country').value = 'NG';
+        document.getElementById('in-amount').value = 65000;
+        document.getElementById('in-balance').value = 70000;
+        document.getElementById('in-age').value = 25;
+        document.getElementById('in-hour').value = 2;
+      } else if (type === 'atm') {
+        document.getElementById('in-merchant').value = 'Luxury';
+        document.getElementById('in-channel').value = 'ATM';
+        document.getElementById('in-device').value = 'Unknown_Device';
+        document.getElementById('in-country').value = 'RU';
+        document.getElementById('in-amount').value = 48000;
+        document.getElementById('in-balance').value = 50000;
+        document.getElementById('in-age').value = 40;
+        document.getElementById('in-hour').value = 3;
+      }
+    }
+
+    document.getElementById('in-threshold').addEventListener('input', e => {
+      document.getElementById('screen-thresh-val').textContent = parseFloat(e.target.value).toFixed(2);
+    });
+
+    document.getElementById('predict-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        merchant_category: document.getElementById('in-merchant').value,
+        transaction_channel: document.getElementById('in-channel').value,
+        device_type: document.getElementById('in-device').value,
+        country: document.getElementById('in-country').value,
+        amount: parseFloat(document.getElementById('in-amount').value),
+        balance_before: parseFloat(document.getElementById('in-balance').value),
+        account_age_days: parseInt(document.getElementById('in-age').value),
+        hour_of_day: parseInt(document.getElementById('in-hour').value),
+        day_of_week: 5,
+        threshold: parseFloat(document.getElementById('in-threshold').value)
+      };
+
+      const res = await fetch('/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const out = await res.json();
+      renderPrediction(out);
+    });
+
+    function renderPrediction(out) {
+      const pct = (out.tabtransformer_probability * 100).toFixed(1);
+      document.getElementById('pred-prob').textContent = `${pct}%`;
+      document.getElementById('pred-balance-after').textContent = `Balance after transaction: ₹${out.balance_after.toLocaleString()}`;
+
+      const decEl = document.getElementById('pred-decision');
+      const barEl = document.getElementById('pred-bar');
+      barEl.style.width = `${pct}%`;
+
+      if (out.decision === 'BLOCKED') {
+        decEl.textContent = 'BLOCKED (HIGH RISK)';
+        decEl.className = 'px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        barEl.className = 'h-full bg-rose-500 transition-all duration-300';
+      } else if (out.decision === 'OTP_VERIFICATION') {
+        decEl.textContent = 'FLAGGED: TRIGGER OTP';
+        decEl.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        barEl.className = 'h-full bg-amber-500 transition-all duration-300';
+      } else {
+        decEl.textContent = 'APPROVED (GENUINE)';
+        decEl.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        barEl.className = 'h-full bg-emerald-500 transition-all duration-300';
+      }
+
+      document.getElementById('pred-factors').innerHTML = out.risk_factors
+        .map(f => `<li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span><span>${f}</span></li>`)
+        .join('');
+
+      // Attention Heatmap
+      const labels = ['Merchant', 'Channel', 'Device', 'Country'];
+      let html = '<div class="grid grid-cols-5 gap-1 text-[10px] text-center items-center">';
+      html += '<div></div>' + labels.map(l => `<div class="text-slate-400 font-semibold">${l}</div>`).join('');
+      out.attention_matrix.forEach((row, i) => {
+        html += `<div class="text-slate-400 font-semibold text-right pr-1">${labels[i]}</div>`;
+        row.forEach(val => {
+          const alpha = Math.min(0.95, Math.max(0.12, val * 1.6));
+          html += `<div class="heatmap-cell rounded py-2 font-mono text-white" style="background: rgba(59, 130, 246, ${alpha})">${val.toFixed(2)}</div>`;
+        });
+      });
+      html += '</div>';
+      document.getElementById('attention-heatmap').innerHTML = html;
+
+      // Baselines
+      const bp = out.baseline_probabilities;
+      document.getElementById('baseline-probs').innerHTML = Object.entries(bp).map(([name, p]) => {
+        const pPct = (p * 100).toFixed(1);
+        return `
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">${name}</span>
+              <span class="font-semibold text-white">${pPct}%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-500" style="width: ${pPct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // Alerts Queue
+    async function loadAlerts() {
+      const thresh = document.getElementById('alert-thresh').value;
+      const channel = document.getElementById('alert-channel').value;
+      document.getElementById('alert-thresh-val').textContent = parseFloat(thresh).toFixed(2);
+
+      const res = await fetch(`/api/alerts?threshold=${thresh}&channel=${channel}&limit=40`);
+      const data = await res.json();
+      document.getElementById('alert-count-badge').textContent = `${data.total_flagged} Flagged`;
+
+      const tbody = document.getElementById('alerts-tbody');
+      tbody.innerHTML = data.alerts.map(a => {
+        const probPct = (a.fraud_probability * 100).toFixed(1);
+        const trueBadge = a.true_label === 1
+          ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">Fraud (1)</span>'
+          : '<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-300">Genuine (0)</span>';
+        const statusColor = a.review_status === 'CONFIRMED_FRAUD' ? 'text-rose-400'
+          : a.review_status === 'FALSE_ALARM' ? 'text-emerald-400'
+          : a.review_status === 'OTP_SENT' ? 'text-amber-400' : 'text-slate-400';
+
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="px-4 py-2.5 font-mono text-white">${a.transaction_id}</td>
+            <td class="px-4 py-2.5 text-slate-300">${a.merchant_category}</td>
+            <td class="px-4 py-2.5 text-slate-300">${a.transaction_channel} / <span class="text-slate-400">${a.device_type}</span></td>
+            <td class="px-4 py-2.5 text-slate-300">${a.country}</td>
+            <td class="px-4 py-2.5 text-white font-medium">&#8377;${a.amount.toLocaleString()}</td>
+            <td class="px-4 py-2.5 font-bold ${a.fraud_probability >= 0.7 ? 'text-rose-400' : 'text-amber-400'}">${probPct}%</td>
+            <td class="px-4 py-2.5">${trueBadge}</td>
+            <td class="px-4 py-2.5 font-semibold ${statusColor}" id="status-${a.transaction_id}">${a.review_status}</td>
+            <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+              <button onclick="markAlert('${a.transaction_id}','CONFIRMED_FRAUD')" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600/50 text-rose-200 text-[11px]">Fraud</button>
+              <button onclick="markAlert('${a.transaction_id}','OTP_SENT')" class="px-2 py-1 rounded bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 text-[11px]">OTP</button>
+              <button onclick="markAlert('${a.transaction_id}','FALSE_ALARM')" class="px-2 py-1 rounded bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 text-[11px]">Safe</button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function markAlert(txnId, action) {
+      await fetch(`/api/alerts/${txnId}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      await loadAlerts();
+    }
+
+    document.getElementById('alert-thresh').addEventListener('input', loadAlerts);
+    document.getElementById('alert-channel').addEventListener('change', loadAlerts);
+
+    // Evaluation Tab
+    async function updateLiveThreshold(thresh) {
+      document.getElementById('eval-thresh-val').textContent = parseFloat(thresh).toFixed(2);
+      const res = await fetch(`/api/alerts?threshold=${thresh}&limit=1`);
+      const data = await res.json();
+      const m = data.live_metrics;
+      document.getElementById('live-prec').textContent = m.precision.toFixed(4);
+      document.getElementById('live-rec').textContent = m.recall.toFixed(4);
+      document.getElementById('live-f1').textContent = m.f1_score.toFixed(4);
+      document.getElementById('cm-tn').textContent = m.confusion_matrix.tn;
+      document.getElementById('cm-fp').textContent = m.confusion_matrix.fp;
+      document.getElementById('cm-fn').textContent = m.confusion_matrix.fn;
+      document.getElementById('cm-tp').textContent = m.confusion_matrix.tp;
+    }
+
+    document.getElementById('eval-thresh').addEventListener('input', e => {
+      updateLiveThreshold(e.target.value);
+    });
+
+    function populateEvaluation(data) {
+      const comp = data.model_comparison;
+      const tbody = document.getElementById('model-comp-tbody');
+      tbody.innerHTML = Object.entries(comp).map(([name, m]) => `
+        <tr class="${name === 'TabTransformer' ? 'bg-blue-500/10 font-semibold' : ''}">
+          <td class="py-2 pr-3 text-white">${name}</td>
+          <td class="py-2 px-3 text-blue-300">${m.pr_auc.toFixed(4)}</td>
+          <td class="py-2 px-3 text-emerald-300">${m.roc_auc.toFixed(4)}</td>
+          <td class="py-2 px-3 text-indigo-300">${m.f1_score.toFixed(4)}</td>
+          <td class="py-2 px-3 text-slate-300">${m.precision.toFixed(4)}</td>
+          <td class="py-2 pl-3 text-slate-300">${m.recall.toFixed(4)}</td>
+        </tr>`).join('');
+
+      const names = Object.keys(comp);
+      new Chart(document.getElementById('chart-model-comp'), {
+        type: 'bar',
+        data: {
+          labels: names,
+          datasets: [
+            { label: 'ROC-AUC', data: names.map(n => comp[n].roc_auc), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'PR-AUC', data: names.map(n => comp[n].pr_auc), backgroundColor: '#3b82f6', borderRadius: 4 },
+            { label: 'F1-Score', data: names.map(n => comp[n].f1_score), backgroundColor: '#8b5cf6', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+            y: { min: 0, max: 1, ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      const colors = { TabTransformer: '#3b82f6', 'Logistic Regression': '#10b981', 'Random Forest': '#f59e0b', XGBoost: '#f43f5e' };
+
+      // PR Curve
+      new Chart(document.getElementById('chart-pr-curve'), {
+        type: 'line',
+        data: {
+          datasets: Object.entries(data.pr_curves).map(([name, pts]) => ({
+            label: name,
+            data: pts,
+            borderColor: colors[name] || '#cbd5e1',
+            borderWidth: name === 'TabTransformer' ? 2.5 : 1.5,
+            pointRadius: 0,
+            tension: 0.2
+          }))
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, parsing: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
+          scales: {
+            x: { type: 'linear', min: 0, max: 1, title: { display: true, text: 'Recall', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { type: 'linear', min: 0, max: 1, title: { display: true, text: 'Precision', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      // ROC Curve
+      new Chart(document.getElementById('chart-roc-curve'), {
+        type: 'line',
+        data: {
+          datasets: Object.entries(data.roc_curves).map(([name, pts]) => ({
+            label: name,
+            data: pts,
+            borderColor: colors[name] || '#cbd5e1',
+            borderWidth: name === 'TabTransformer' ? 2.5 : 1.5,
+            pointRadius: 0,
+            tension: 0.2
+          }))
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, parsing: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
+          scales: {
+            x: { type: 'linear', min: 0, max: 1, title: { display: true, text: 'False Positive Rate', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { type: 'linear', min: 0, max: 1, title: { display: true, text: 'True Positive Rate', color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      // Training History
+      const hist = data.training_history;
+      new Chart(document.getElementById('chart-history'), {
+        type: 'line',
+        data: {
+          labels: hist.map(h => `Ep ${h.epoch}`),
+          datasets: [
+            { label: 'Train Loss', data: hist.map(h => h.train_loss), borderColor: '#f43f5e', borderWidth: 2, tension: 0.25 },
+            { label: 'Val PR-AUC', data: hist.map(h => h.val_pr_auc), borderColor: '#3b82f6', borderWidth: 2, tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+    }
+
+    function populateArchitecture(data) {
+      const a = data.architecture;
+      document.getElementById('arch-dembed').textContent = `d = ${a.d_embed}`;
+      document.getElementById('arch-blocks').textContent = `N = ${a.num_blocks}`;
+      document.getElementById('arch-heads').textContent = `${a.num_heads} Heads`;
+      document.getElementById('arch-mlp').textContent = `(${a.mlp_hidden.join(', ')})`;
+    }
+
+    initDashboard();
+  </script>
+</body>
+</html>
